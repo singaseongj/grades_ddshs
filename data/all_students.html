@@ -4,10 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>전체 학생 성적 분석</title>
-  <link rel="stylesheet" href="../style.css?v=3" />
+  <link rel="stylesheet" href="../style.css?v=3.1" />
   <style>
-    html, body { width: 100%; min-width: 100%; overflow-x: auto; }
-    .analysis-container { margin-top: 20px; max-width: none; width: 100%; }
+    .analysis-container { margin-top: 20px; max-width: none; }
     .analysis-container h1 { margin-bottom: 10px; }
     .analysis-container .description { color: #555; margin-bottom: 25px; }
 
@@ -179,27 +178,40 @@
       overflow-x: auto;
     }
 
-    .analysis-table-wrapper table { min-width: 1200px; }
-    .grade-cut-wrapper table { min-width: 720px; }
+    /* 열마다 글자가 끊기지 않을 폭을 확보하고, 창보다 넓으면 표 안에서만 옆으로 밀어서 본다. */
+    .analysis-table-wrapper table,
+    .grade-cut-wrapper table { table-layout: auto; }
 
+    /* 고정한 이름 열이 테두리까지 함께 움직이도록 칸마다 테두리를 따로 그린다. */
     .analysis-table {
-      width: 100%;
-      table-layout: fixed;
+      border-collapse: separate;
+      border-spacing: 0;
+    }
+    .analysis-table th,
+    .analysis-table td {
+      border-width: 0 1px 1px 0;
+      padding: 8px 5px;
+      font-size: 14px;
+      line-height: 1.45;
     }
     .analysis-table th {
       position: relative;
-      text-align: center;
-      white-space: normal;
-      word-break: keep-all;
-      padding-right: 28px;
+      border-top-width: 1px; /* 인쇄할 때 쪽마다 반복되는 머리글에도 윗선이 나오도록 */
+      padding-top: 26px;
       vertical-align: bottom;
-      line-height: 1.4;
     }
-    .analysis-table td {
-      word-break: keep-all;
-      white-space: normal;
-      line-height: 1.45;
+    .analysis-table tr > :first-child { border-left-width: 1px; }
+
+    /* 옆으로 밀어도 어느 학생인지 보이도록 이름 열을 고정한다. */
+    .analysis-table th:nth-child(3),
+    .analysis-table td:nth-child(3) {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      white-space: nowrap;
     }
+    .analysis-table td:nth-child(3) { background: #fff; }
+    .analysis-table tr:nth-child(even) td:nth-child(3) { background: #f2f2f2; }
 
     .analysis-table th span {
       display: block;
@@ -227,12 +239,73 @@
       color: #0c47a1;
     }
 
-    .weight-controls {
+    .weight-panel {
+      margin-bottom: 18px;
+      padding: 14px 16px;
+      background: #f8f9ff;
+      border: 1px solid #d9def2;
+      border-radius: 10px;
+    }
+
+    .weight-header {
       display: flex;
       flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .weight-header h2 {
+      margin: 0;
+      font-size: 18px;
+      color: #1a237e;
+    }
+
+    .weight-reset {
+      padding: 8px 14px;
+      border: 1px solid #1a73e8;
+      border-radius: 8px;
+      background: #fff;
+      color: #1a73e8;
+      font: inherit;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .weight-reset:hover {
+      background: #e8f0fe;
+    }
+
+    .weight-reset:focus-visible {
+      outline: 3px solid #0b57d0;
+      outline-offset: 2px;
+    }
+
+    .weight-reset:disabled {
+      border-color: #c3c8d4;
+      background: #fff;
+      color: #80868b;
+      cursor: default;
+    }
+
+    .weight-status {
+      margin: 6px 0 12px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: #555;
+    }
+
+    .weight-status.adjusted {
+      color: #a33c00;
+      font-weight: 600;
+    }
+
+    .weight-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr));
       gap: 12px;
-      margin-bottom: 18px;
-      align-items: flex-end;
+      align-items: end;
     }
 
     .weight-controls.hidden {
@@ -242,7 +315,7 @@
     .weight-group {
       display: flex;
       flex-direction: column;
-      min-width: 130px;
+      min-width: 0;
     }
 
     .weight-group label {
@@ -258,6 +331,12 @@
       font-size: 14px;
       width: 100%;
       box-sizing: border-box;
+    }
+
+    .weight-group.adjusted input {
+      border-color: #a33c00;
+      background: #fff4ec;
+      font-weight: 700;
     }
 
     .grade-cut-container {
@@ -281,7 +360,7 @@
     .grade-cut-table th,
     .grade-cut-table td {
       border: 1px solid #d9def2;
-      padding: 10px 14px;
+      padding: 10px 6px;
       text-align: center;
       font-size: 14px;
     }
@@ -306,21 +385,22 @@
     /* 과목 열이 많아 A4 가로로 인쇄하고, 모든 열이 용지 폭에 들어오도록 글자와 여백을 줄인다. */
     @page { size: A4 landscape; margin: 8mm; }
     @media print {
-      html, body { overflow: visible; }
-      .analysis-container { margin-top: 0; width: auto; }
-      .help-icon, .help-modal, .align-button { display: none !important; }
+      .analysis-container { margin-top: 0; }
+      .help-icon, .help-modal, .align-button, .weight-header, .weight-status:not(.adjusted) { display: none !important; }
       .analysis-container h1 { margin: 0; font-size: 18px; }
       .analysis-container .description, .grade-note { margin: 4px 0 8px; font-size: 11px; }
       .analysis-summary { margin-bottom: 8px; }
       .summary-item { padding: 0; min-width: 0; background: none; box-shadow: none; }
       .summary-item .label, .summary-item .value { display: inline; margin: 0 6px 0 0; font-size: 12px; }
-      .weight-controls { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+      .weight-panel { margin-bottom: 8px; padding: 0; border: 0; background: none; }
+      .weight-status { margin: 0 0 4px; font-size: 10px; }
+      .weight-controls { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
       .weight-controls.hidden { display: none; }
-      .weight-group { min-width: 0; }
       .weight-group label { margin-bottom: 1px; font-size: 8px; }
       .weight-group input { padding: 1px 4px; font-size: 9px; }
       .analysis-table-wrapper, .grade-cut-wrapper { overflow: visible; }
-      .analysis-table-wrapper table, .grade-cut-wrapper table { min-width: 0; margin-top: 6px; }
+      .analysis-table-wrapper table, .grade-cut-wrapper table { table-layout: fixed; margin-top: 6px; }
+      .analysis-table th:nth-child(3), .analysis-table td:nth-child(3) { position: static; white-space: normal; }
       .analysis-table th, .analysis-table td,
       .grade-cut-table th, .grade-cut-table td { padding: 3px 1px; font-size: 8px; line-height: 1.25; }
       .analysis-table th { vertical-align: middle; }
@@ -349,7 +429,14 @@
 
     <div id="analysisContent" class="analysis-content" hidden>
       <div class="analysis-summary" id="analysisSummary"></div>
-      <div id="weightControls" class="weight-controls hidden"></div>
+      <section class="weight-panel">
+        <div class="weight-header">
+          <h2>과목별 가중치(시수)</h2>
+          <button id="weightReset" class="weight-reset" type="button">기본값으로 되돌리기</button>
+        </div>
+        <p id="weightStatus" class="weight-status" role="status"></p>
+        <div id="weightControls" class="weight-controls hidden"></div>
+      </section>
       <p class="grade-note">※ 등급은 1~5등급 비율 (10% / 24% / 32% / 24% / 10%)을 기반으로 과목별 성적 순위를 계산하여 산출됩니다.</p>
       <div class="analysis-table-wrapper">
         <table class="analysis-table">
@@ -391,14 +478,14 @@
     <div class="help-content">
       <h2 id="helpModalTitle">도움말</h2>
       <ol class="help-list">
-        <li>과목별 가중치(시수)를 입력해서 성적 재산출 가능</li>
+        <li>과목별 가중치(시수)를 바꾸면 성적이 다시 계산되고, 학생별 화면의 종합성적과 그래프에도 반영됩니다. [기본값으로 되돌리기]를 누르면 교육과정편제표의 시수로 돌아갑니다.</li>
         <li>항목별  ☰버튼을 눌러 항목에 맞게 정렬할 수 있습니다.</li>
       </ol>
       <button id="helpClose" class="help-close" type="button">확인</button>
     </div>
   </div>
 
-  <script src="../common.js?v=3"></script>
+  <script src="../common.js?v=3.1"></script>
   <script>
     const SCIENCE_MATH_SUBJECT_INDICES = SUBJECTS
       .map((subject, index) => ({ subject, index }))
@@ -412,6 +499,7 @@
     let currentStudents = [];
     let currentSortKey = 'overallRank';
     let subjectWeights = [...DEFAULT_SUBJECT_WEIGHTS];
+    let adjustedWeights = {};
 
     function showHelpModal() {
       if (!helpModal) return;
@@ -423,13 +511,6 @@
       if (!helpModal) return;
       helpModal.hidden = true;
       helpButton?.focus();
-    }
-
-    function normalizeWeightValue(value) {
-      const numeric = Number(value);
-      if (!Number.isFinite(numeric)) return 0;
-      const rounded = Math.round(numeric);
-      return Math.max(0, rounded);
     }
 
     function createEmptyTermSubjectAvailability() {
@@ -747,7 +828,11 @@
       let previousRank = 0;
 
       ordered.forEach((student, index) => {
-        const score = Number.isFinite(student.weightedSum) ? student.weightedSum : null;
+        const score = student.weightedSum;
+        if (!Number.isFinite(score)) {
+          student.overallRank = null; // 가중치가 0인 과목의 점수만 있는 학생
+          return;
+        }
         const isTie = previousScore !== null && Math.abs(previousScore - score) < 1e-6;
         const rank = isTie ? previousRank : index + 1;
         student.overallRank = rank;
@@ -1102,6 +1187,40 @@
       sortStudents(targetSortKey);
     }
 
+    function applyStoredWeights() {
+      adjustedWeights = loadAdjustedWeights();
+      subjectWeights = SUBJECTS.map((_, index) => (isSubjectActive(index) ? resolveSubjectWeight(adjustedWeights, index) : 0));
+      renderWeights();
+      onWeightChanged();
+    }
+
+    function setSubjectWeight(index, weight) {
+      subjectWeights[index] = weight;
+      if (weight === DEFAULT_SUBJECT_WEIGHTS[index]) delete adjustedWeights[SUBJECTS[index]];
+      else adjustedWeights[SUBJECTS[index]] = weight;
+      saveAdjustedWeights(adjustedWeights);
+      renderWeights();
+      onWeightChanged();
+    }
+
+    function renderWeights() {
+      getActiveSubjectIndices().forEach(index => {
+        const input = document.getElementById(`weight-${index}`);
+        const value = String(subjectWeights[index]);
+        if (input.value !== value) input.value = value;
+        input.parentElement.classList.toggle('adjusted', SUBJECTS[index] in adjustedWeights);
+      });
+
+      const adjustedTexts = describeAdjustedWeights(adjustedWeights)
+        .map(({ index, text }) => (isSubjectActive(index) ? text : `${text}(성적 없음)`));
+      const status = document.getElementById('weightStatus');
+      status.classList.toggle('adjusted', adjustedTexts.length > 0);
+      status.textContent = adjustedTexts.length
+        ? `조정한 가중치: ${adjustedTexts.join(', ')} (학생별 화면의 종합성적과 그래프에도 반영됩니다)`
+        : '교육과정편제표의 시수가 기본값입니다. 바꾸면 이 브라우저에 저장되고, 학생별 화면의 종합성적과 그래프에도 반영됩니다.';
+      document.getElementById('weightReset').disabled = !adjustedTexts.length;
+    }
+
     function createWeightControls() {
       const container = document.getElementById('weightControls');
       if (!container) return;
@@ -1129,31 +1248,17 @@
         input.id = inputId;
         input.min = '0';
         input.step = '1';
-        const defaultValue = normalizeWeightValue(subjectWeights[index]);
-        subjectWeights[index] = defaultValue;
-        input.value = defaultValue;
 
         const syncWeightValue = () => {
           const normalized = normalizeWeightValue(input.value);
           if (String(normalized) !== input.value) {
             input.value = normalized;
           }
-          const hasChanged = subjectWeights[index] !== normalized;
-          subjectWeights[index] = normalized;
-          return hasChanged;
+          if (subjectWeights[index] !== normalized) setSubjectWeight(index, normalized);
         };
 
-        input.addEventListener('input', () => {
-          if (syncWeightValue()) {
-            onWeightChanged();
-          }
-        });
-
-        input.addEventListener('blur', () => {
-          if (syncWeightValue()) {
-            onWeightChanged();
-          }
-        });
+        input.addEventListener('input', syncWeightValue);
+        input.addEventListener('blur', syncWeightValue);
 
         group.appendChild(label);
         group.appendChild(input);
@@ -1342,24 +1447,22 @@
       }
 
       currentStudents = students;
-      subjectWeights = SUBJECTS.map((_, index) => (
-        isSubjectActive(index) ? (DEFAULT_SUBJECT_WEIGHTS[index] ?? 0) : 0
-      ));
       assignSubjectGrades(currentStudents);
-      assignAverageGrades(currentStudents);
-      applyWeights(currentStudents);
-      assignOverallRanks(currentStudents);
       buildTableHeader();
-      renderSummary(currentStudents);
-      renderGradeCutTable(currentStudents);
-      renderSubjectStatsTable(currentStudents);
-      renderClassAverageTable(currentStudents);
       createWeightControls();
-      sortStudents('overallRank');
+      applyStoredWeights();
 
       emptyState.hidden = true;
       analysisContent.hidden = false;
     }
+
+    document.getElementById('weightReset').addEventListener('click', () => {
+      saveAdjustedWeights({});
+      applyStoredWeights();
+    });
+    onWeightsChangedElsewhere(() => {
+      if (currentStudents.length) applyStoredWeights();
+    });
 
     helpButton?.addEventListener('click', showHelpModal);
     helpCloseButton?.addEventListener('click', hideHelpModal);

@@ -7,7 +7,7 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- SheetJS (XLSX) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=3" />
+  <link rel="stylesheet" href="style.css?v=3.1" />
 </head>
 <body>
   <div class="container">
@@ -95,7 +95,7 @@
     </footer>
   </div>
 
-  <script src="common.js?v=3"></script>
+  <script src="common.js?v=3.1"></script>
   <script>
     const SUBJECT_COUNT = SUBJECTS.length;
     const COLUMN_KEY_ALIASES = {
@@ -265,12 +265,16 @@
       resetSubjectAvailability();
       dataLoaded = false;
       clearStoredDataset();
+      const hadAdjustedWeights = Object.keys(adjustedWeights).length > 0;
+      adjustedWeights = {};
+      saveAdjustedWeights(adjustedWeights);
       disableUIAfterReset();
-      alert('모든 데이터가 초기화되었습니다.');
+      alert(`모든 데이터가 초기화되었습니다.${hadAdjustedWeights ? '\n조정한 가중치도 기본값으로 되돌렸습니다.' : ''}`);
     }
 
     // 시작은 빈 데이터 / 미로드 상태
     let studentData = {};
+    let adjustedWeights = loadAdjustedWeights();
     let dataLoaded = false;
     let charts = {};
     let gradeRankings = createEmptyRankings();
@@ -294,9 +298,19 @@
     }
 
     function getSubjectWeight(subjectIndex) {
-      const weight = DEFAULT_SUBJECT_WEIGHTS[subjectIndex];
-      return Number.isFinite(weight) ? weight : 0;
+      return resolveSubjectWeight(adjustedWeights, subjectIndex);
     }
+
+    // '전체학생 분석'에서 가중치를 바꾸고 돌아오면 보고 있던 학생의 성적을 새 가중치로 다시 보여준다.
+    function refreshAdjustedWeights() {
+      const latestWeights = loadAdjustedWeights();
+      if (JSON.stringify(latestWeights) === JSON.stringify(adjustedWeights)) return;
+      adjustedWeights = latestWeights;
+      if (!dataLoaded) return;
+      recalculateGradeRankings();
+      if (document.getElementById('studentInfo').classList.contains('active')) searchStudent();
+    }
+    onWeightsChangedElsewhere(refreshAdjustedWeights);
 
     function computeGradeSlices(totalCount) {
       if (!Number.isFinite(totalCount) || totalCount <= 0) return [];
@@ -433,7 +447,8 @@
       });
 
       const getWeightedTotal = info => {
-        const scored = SUBJECTS.map((_, index) => index).filter(index => Number.isFinite(getScore(info, index)));
+        const scored = SUBJECTS.map((_, index) => index)
+          .filter(index => getSubjectWeight(index) > 0 && Number.isFinite(getScore(info, index)));
         return scored.length ? scored.reduce((sum, index) => sum + getScore(info, index) * getSubjectWeight(index), 0) : null;
       };
       const getAverageGrade = (name, subjects) => {
@@ -1276,6 +1291,20 @@
         ? "※ '전체학생 분석'의 제외 명단에 있는 학생이라 종합성적을 계산하지 않습니다."
         : `※ ${termLabels.join('와 ')} 성적을 ${termLabels.length > 1 ? '합친' : '기준으로 한'} 결과입니다. 등수는 '전체학생 분석'과 같은 기준(${studentCount}명)으로 계산합니다.`;
       wrapper.appendChild(note);
+
+      const adjustedTexts = describeAdjustedWeights(adjustedWeights)
+        .filter(({ index }) => isSubjectActive(index))
+        .map(({ text }) => text);
+      if (adjustedTexts.length) {
+        const weightNote = document.createElement('p');
+        weightNote.className = 'table-note weight-note';
+        weightNote.textContent = `※ 종합성적과 전체·과학·수과학 그래프에 조정한 가중치를 적용했습니다: ${adjustedTexts.join(', ')}`;
+        const restoreGuide = document.createElement('span');
+        restoreGuide.className = 'screen-only';
+        restoreGuide.textContent = " ('전체학생 분석'에서 기본값으로 되돌릴 수 있습니다)";
+        weightNote.appendChild(restoreGuide);
+        wrapper.appendChild(weightNote);
+      }
     }
 
     function getSubjectDetail(name, student, subjectIndex) {
