@@ -31,7 +31,7 @@ const SUBJECT_DISPLAY_NAMES = {
   '지구과학': '지구과학 (2학기)',
   '정보과학': '정보과학 (1학기)'
 };
-// 가중치(시수). SUBJECTS와 같은 순서.
+// 기본 가중치 = 교육과정편제표의 시수. SUBJECTS와 같은 순서.
 const DEFAULT_SUBJECT_WEIGHTS = [
   3, 3, 4, 4, 3, 2, 3, 3, 3,
   3, 3, 3, 3, 3, 3, 3, 3, 3
@@ -51,6 +51,66 @@ function toFiniteNumber(value) {
   if (typeof value === 'string' && value.trim() === '') return null;
   const numeric = Number(value);
   return Number.isFinite(numeric) ? numeric : null;
+}
+
+// === 조정한 가중치 ===
+// '전체학생 분석'에서 기본값과 다르게 바꾼 가중치만 { 과목: 가중치 }로 브라우저에 저장한다.
+// 학생별 화면의 종합성적과 그래프도 이 값을 쓴다. [기본값으로 되돌리기]나 [초기화]를 누를 때까지 유지된다.
+const WEIGHT_STORAGE_KEY = 'grades:adjustedWeights';
+
+function normalizeWeightValue(value) {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric)) : 0;
+}
+
+function loadAdjustedWeights() {
+  let stored = null;
+  try {
+    stored = JSON.parse(localStorage.getItem(WEIGHT_STORAGE_KEY));
+  } catch (err) {
+    console.error('저장된 가중치를 불러오는 중 문제가 발생했습니다.', err);
+  }
+  const adjustedWeights = {};
+  SUBJECTS.forEach((subject, index) => {
+    if (toFiniteNumber(stored?.[subject]) === null) return;
+    const weight = normalizeWeightValue(stored[subject]);
+    if (weight !== DEFAULT_SUBJECT_WEIGHTS[index]) adjustedWeights[subject] = weight;
+  });
+  return adjustedWeights;
+}
+
+function saveAdjustedWeights(adjustedWeights) {
+  try {
+    if (Object.keys(adjustedWeights).length) {
+      localStorage.setItem(WEIGHT_STORAGE_KEY, JSON.stringify(adjustedWeights));
+    } else {
+      localStorage.removeItem(WEIGHT_STORAGE_KEY);
+    }
+  } catch (err) {
+    console.error('가중치를 저장하는 중 문제가 발생했습니다.', err);
+  }
+}
+
+function resolveSubjectWeight(adjustedWeights, subjectIndex) {
+  return adjustedWeights[SUBJECTS[subjectIndex]] ?? DEFAULT_SUBJECT_WEIGHTS[subjectIndex] ?? 0;
+}
+
+// 바꾼 과목마다 '과목 기본값→조정값' 형태의 설명을 만든다.
+function describeAdjustedWeights(adjustedWeights) {
+  return SUBJECTS
+    .map((subject, index) => ({ subject, index }))
+    .filter(({ subject }) => subject in adjustedWeights)
+    .map(({ subject, index }) => ({ index, text: `${subject} ${DEFAULT_SUBJECT_WEIGHTS[index]}→${adjustedWeights[subject]}` }));
+}
+
+// 다른 탭에서 가중치를 바꾸거나, 브라우저의 뒤로 가기로 돌아온 화면은 저절로 다시 계산되지 않으므로 알려준다.
+function onWeightsChangedElsewhere(callback) {
+  window.addEventListener('storage', event => {
+    if (event.key === WEIGHT_STORAGE_KEY || event.key === null) callback();
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) callback();
+  });
 }
 
 // === 예전 버전이 브라우저에 저장한 데이터 읽기 ===
