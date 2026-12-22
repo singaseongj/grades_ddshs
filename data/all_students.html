@@ -870,7 +870,8 @@
         }
 
         const averageGrade = weightedSum / totalWeight;
-        return { value: averageGrade, text: `${formatNumber(averageGrade, 1)}등급` };
+        // 학생별 화면의 종합성적과 같은 값으로 보이도록 같은 방식(toFixed)으로 반올림한다.
+        return { value: averageGrade, text: `${averageGrade.toFixed(2)}등급` };
       };
 
       students.forEach(student => {
