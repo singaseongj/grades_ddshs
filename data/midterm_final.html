@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>1학기 중간고사 학기말 성적비교 v1.2</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="../style.css?v=3" />
   <style>
     .comparison-description { color: #555; line-height: 1.6; margin: -8px 0 18px; text-align: center; }
     .back-button {
@@ -49,7 +49,7 @@
         <a href="#" id="btnTemplate" class="template-link">양식 다운로드</a>
       </div>
       <div class="hint">양식 다운로드로 받은 파일에 중간고사·학기말 점수를 입력한 뒤 업로드하세요.</div>
-      <div class="hint privacy-note">업로드된 엑셀은 브라우저 메모리에서만 처리되며 다른 사용자와 공유되지 않습니다.</div>
+      <div class="hint privacy-note">업로드된 엑셀은 서버로 전송되지 않고 이 브라우저에만 저장됩니다. 창을 닫아도 남아 있으니, 공용 PC에서는 사용 후 초기화 버튼을 눌러 삭제해 주세요.</div>
       <div class="error-message" id="errorMessage"></div>
       <div class="student-info" id="studentInfo">
         <div class="info-row">
@@ -92,6 +92,13 @@
     let studentData = {};
     let dataLoaded = false;
     let charts = {};
+
+    // 인쇄할 때 글자가 흐려지지 않도록 그래프를 2배 이상의 해상도로 그린다.
+    Chart.defaults.devicePixelRatio = () => Math.max(window.devicePixelRatio || 1, 2);
+    // 그래프가 그려지는 도중에 인쇄하면 덜 그려진 채 나오므로, 인쇄 직전에 완성된 상태로 만든다.
+    window.addEventListener('beforeprint', () => {
+      Object.values(charts).forEach(chart => { chart.stop(); chart.update('none'); });
+    });
 
     document.getElementById('btnTemplate').addEventListener('click', downloadTemplate);
     document.getElementById('studentName').addEventListener('keypress', function(e) {
@@ -247,11 +254,17 @@
           const worksheet = workbook.Sheets[workbook.SheetNames[0]];
           const rows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
           const nextData = {};
+          const duplicateNumbers = new Set();
           rows.forEach((row, index) => {
             const name = String(row['이름'] ?? '').trim();
             if (!name) return;
             const number = extractStudentId(row);
-            const uniqueKey = number || `${name}__${index}`;
+            let uniqueKey = number || `${name}__${index}`;
+            // 학번이 같은 다른 학생이 앞 학생을 덮어쓰지 않도록 따로 저장한다.
+            if (nextData[uniqueKey] && nextData[uniqueKey].name !== name) {
+              duplicateNumbers.add(number);
+              uniqueKey = `${number}__${name}`;
+            }
             const scores = {};
             EXAMS.forEach(({ key, prefix }) => {
               scores[key] = SUBJECTS.map(subject => toNum(row[`${prefix}${subject}`]));
@@ -268,7 +281,10 @@
           dataLoaded = true;
           persistStudentDataset(studentData);
           enableUIAfterLoad();
-          alert('엑셀 데이터가 성공적으로 업로드되었습니다.');
+          const duplicateNotice = duplicateNumbers.size
+            ? `\n\n학번이 같은 학생이 있어 각각 따로 불러왔습니다. 학번을 확인해 주세요: ${[...duplicateNumbers].join(', ')}`
+            : '';
+          alert(`엑셀 데이터가 성공적으로 업로드되었습니다.${duplicateNotice}`);
           evt.target.value = '';
         } catch (error) {
           console.error(error);
@@ -327,13 +343,14 @@
         .map(([key, info]) => ({ key, info, name: normalizeStudentName(key, info), number: String(info?.number ?? '').trim() }))
         .filter(item => item.name === trimmed || item.number === trimmed);
     }
+    function hasSameName(matches) { return matches.every(({ name }) => name === matches[0].name); }
     function showStudentSelect(matches, selectedKey = '') {
       const select = document.getElementById('studentSelect');
       select.innerHTML = '';
       if (!matches || matches.length <= 1) { select.style.display = 'none'; select.disabled = true; return; }
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = '동명이인 선택: 학번을 선택하세요';
+      placeholder.textContent = hasSameName(matches) ? '동명이인 선택: 학번을 선택하세요' : '학번 중복: 학생을 선택하세요';
       select.appendChild(placeholder);
       matches.forEach(({ key, name, number }) => {
         const option = document.createElement('option');
@@ -358,23 +375,31 @@
         showStudentSelect([]);
         errorMessage.textContent = `'${keyword}' 학생을 찾을 수 없습니다. 정확한 이름/학번을 입력해주세요.`;
         errorMessage.style.display = 'block';
-        document.getElementById('studentInfo').classList.remove('active');
-        document.getElementById('chartsSection').style.display = 'none';
-        document.getElementById('dataTable').style.display = 'none';
+        hideStudentResult();
         return;
       }
-      const selectedKey = document.getElementById('studentSelect').value;
+      const previousKey = document.getElementById('studentSelect').value;
+      const selectedKey = matches.some(item => item.key === previousKey) ? previousKey : '';
       showStudentSelect(matches, selectedKey);
       let target = matches[0];
       if (matches.length > 1) {
         if (!selectedKey) {
-          errorMessage.textContent = '동명이인입니다. 학번을 선택해주세요.';
+          errorMessage.textContent = hasSameName(matches)
+            ? '동명이인입니다. 학번을 선택해주세요.'
+            : '학번이 같은 학생이 여러 명입니다. 학생을 선택해주세요.';
           errorMessage.style.display = 'block';
+          hideStudentResult();
           return;
         }
         target = matches.find(item => item.key === selectedKey);
       }
       renderStudent(target);
+    }
+
+    function hideStudentResult() {
+      document.getElementById('studentInfo').classList.remove('active');
+      document.getElementById('chartsSection').style.display = 'none';
+      document.getElementById('dataTable').style.display = 'none';
     }
 
     function renderStudent(target) {
@@ -498,10 +523,10 @@
         </tr>`);
       const rowsHtml = rows.join('');
       document.getElementById('scoresTables').innerHTML = `
-        <table class="comparison-table">
+        <div class="table-scroll"><table class="comparison-table">
           <thead><tr><th>과목</th><th>중간고사 등수</th><th>중간고사 등급</th><th>학기말 등수</th><th>학기말 등급</th><th>등수 변화</th><th>등급 변화</th></tr></thead>
           <tbody>${rowsHtml}</tbody>
-        </table>`;
+        </table></div>`;
       document.getElementById('dataTable').style.display = 'block';
     }
 

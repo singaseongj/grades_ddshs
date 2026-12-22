@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>전체 학생 성적 분석</title>
-  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="../style.css?v=3" />
   <style>
     html, body { width: 100%; min-width: 100%; overflow-x: auto; }
     .analysis-container { margin-top: 20px; max-width: none; width: 100%; }
@@ -302,6 +302,32 @@
       .summary-item { flex: 1 1 100%; }
       table { font-size: 14px; }
     }
+
+    /* 과목 열이 많아 A4 가로로 인쇄하고, 모든 열이 용지 폭에 들어오도록 글자와 여백을 줄인다. */
+    @page { size: A4 landscape; margin: 8mm; }
+    @media print {
+      html, body { overflow: visible; }
+      .analysis-container { margin-top: 0; width: auto; }
+      .help-icon, .help-modal, .align-button { display: none !important; }
+      .analysis-container h1 { margin: 0; font-size: 18px; }
+      .analysis-container .description, .grade-note { margin: 4px 0 8px; font-size: 11px; }
+      .analysis-summary { margin-bottom: 8px; }
+      .summary-item { padding: 0; min-width: 0; background: none; box-shadow: none; }
+      .summary-item .label, .summary-item .value { display: inline; margin: 0 6px 0 0; font-size: 12px; }
+      .weight-controls { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+      .weight-controls.hidden { display: none; }
+      .weight-group { min-width: 0; }
+      .weight-group label { margin-bottom: 1px; font-size: 8px; }
+      .weight-group input { padding: 1px 4px; font-size: 9px; }
+      .analysis-table-wrapper, .grade-cut-wrapper { overflow: visible; }
+      .analysis-table-wrapper table, .grade-cut-wrapper table { min-width: 0; margin-top: 6px; }
+      .analysis-table th, .analysis-table td,
+      .grade-cut-table th, .grade-cut-table td { padding: 3px 1px; font-size: 8px; line-height: 1.25; }
+      .analysis-table th { vertical-align: middle; }
+      tr { break-inside: avoid; }
+      .grade-cut-container { margin-top: 14px; break-inside: avoid; }
+      .grade-cut-container h2 { margin: 0; font-size: 13px; }
+    }
   </style>
 </head>
 <body>
@@ -372,55 +398,16 @@
     </div>
   </div>
 
+  <script src="../common.js?v=3"></script>
   <script>
-    const EXCLUDED_STUDENT_NAMES = new Set(['정성진', '양하원']);
-    const SUBJECTS = [
-      '공통수학1','공통수학2','통합과학1','통합과학2','융합탐구','정보과학','공통국어1','공통영어1','통합사회1',
-      '대수','미적분','역학과 에너지','화학','생명과학','지구과학','공통국어2','공통영어2','통합사회2'
-    ];
-    const SCIENCE_MATH_SUBJECT_KEYS = [
-      '공통수학1', '공통수학2', '통합과학1', '통합과학2',
-      '대수', '미적분', '역학과 에너지', '화학', '생명과학', '지구과학', '정보과학'
-    ];
-    const DEFAULT_SUBJECT_WEIGHTS = [
-      3, 3, 4, 4, 3, 2, 3, 3, 3,
-      3, 3, 3, 3, 3, 3, 3, 3, 3
-    ];
-    const SUBJECT_DISPLAY_NAMES = {
-      '공통국어1': '공통국어 (1학기)',
-      '공통국어2': '공통국어 (2학기)',
-      '공통영어1': '공통영어 (1학기)',
-      '공통영어2': '공통영어 (2학기)',
-      '통합사회1': '통합사회 (1학기)',
-      '통합사회2': '통합사회 (2학기)',
-      '공통수학1': '공통수학1 (1학기)',
-      '공통수학2': '공통수학2 (1학기)',
-      '통합과학1': '통합과학1 (1학기)',
-      '통합과학2': '통합과학2 (1학기)',
-      '융합탐구': '융합탐구 (1학기)',
-      '대수': '대수 (2학기)',
-      '미적분': '미적분 (2학기)',
-      '역학과 에너지': '역학과 에너지 (2학기)',
-      '화학': '화학 (2학기)',
-      '생명과학': '생명과학 (2학기)',
-      '지구과학': '지구과학 (2학기)',
-      '정보과학': '정보과학 (1학기)'
-    };
-    const SUBJECTS_WITHOUT_GRADES = new Set(['융합탐구']);
     const SCIENCE_MATH_SUBJECT_INDICES = SUBJECTS
       .map((subject, index) => ({ subject, index }))
-      .filter(entry => SCIENCE_MATH_SUBJECT_KEYS.includes(entry.subject))
+      .filter(entry => SCIENCE_MATH_SUBJECTS.includes(entry.subject))
       .map(entry => entry.index);
-    const GRADE_CONFIG = [10, 24, 32, 24, 10];
     const GRADE_LEVELS = [1, 2, 3, 4, 5];
-    const STORAGE_KEY = 'grades:studentDataset';
     const helpModal = document.getElementById('helpModal');
     const helpButton = document.getElementById('helpButton');
     const helpCloseButton = document.getElementById('helpClose');
-    const EXAM_STEPS = [
-      { key: 'semester1', label: '1학기' },
-      { key: 'semester2', label: '2학기' }
-    ];
     const SUBJECT_COUNT = SUBJECTS.length;
     let currentStudents = [];
     let currentSortKey = 'overallRank';
@@ -462,9 +449,7 @@
         EXAM_STEPS.forEach(({ key }) => {
           const termScores = normalizedSemesters?.[key];
           if (!Array.isArray(termScores)) return;
-          const termSubjectSet = key === 'semester1'
-            ? new Set(['공통수학1','공통수학2','통합과학1','통합과학2','융합탐구','정보과학','공통국어1','공통영어1','통합사회1'])
-            : new Set(['대수','미적분','역학과 에너지','화학','생명과학','지구과학','공통국어2','공통영어2','통합사회2']);
+          const termSubjectSet = new Set(TERM_SUBJECTS[key]);
           termScores.forEach((value, index) => {
             const subjectName = SUBJECTS[index];
             if (!termSubjectSet.has(subjectName)) return;
@@ -561,7 +546,7 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw);
-        return parsed && typeof parsed === 'object' ? parsed : null;
+        return parsed && typeof parsed === 'object' ? normalizeDatasetLayout(parsed) : null;
       } catch (err) {
         console.error('저장된 학생 데이터를 불러오는 중 문제가 발생했습니다.', err);
         return null;
@@ -603,41 +588,11 @@
       return String(a).localeCompare(String(b), 'ko');
     }
 
-    function toFiniteNumber(value) {
-      if (value === null || value === undefined) return null;
-      if (typeof value === 'number') {
-        return Number.isFinite(value) ? value : null;
-      }
-      if (typeof value === 'string' && value.trim() === '') {
-        return null;
-      }
-      const numeric = Number(value);
-      return Number.isFinite(numeric) ? numeric : null;
-    }
-
     function sanitizeTermScores(term) {
       if (!Array.isArray(term)) {
         return Array(SUBJECTS.length).fill(null);
       }
-      const sanitized = SUBJECTS.map((_, index) => {
-        if (index >= term.length) return null;
-        const numeric = toFiniteNumber(term[index]);
-        return Number.isFinite(numeric) ? numeric : null;
-      });
-      const hasLegacyShift =
-        Number.isFinite(sanitized[5]) &&
-        Number.isFinite(sanitized[6]) &&
-        Number.isFinite(sanitized[7]) &&
-        !Number.isFinite(sanitized[8]);
-      if (!hasLegacyShift) return sanitized;
-      const shifted = Array(SUBJECTS.length).fill(null);
-      for (let i = 0; i <= 4; i += 1) shifted[i] = sanitized[i];
-      shifted[5] = null;
-      shifted[6] = sanitized[5];
-      shifted[7] = sanitized[6];
-      shifted[8] = sanitized[7];
-      for (let i = 9; i < SUBJECTS.length; i += 1) shifted[i] = sanitized[i];
-      return shifted;
+      return SUBJECTS.map((_, index) => toFiniteNumber(term[index]));
     }
 
     function parseLegacyFlatTermScores(info, prefix) {
@@ -1039,9 +994,11 @@
     function extractClassNumber(student) {
       const rawId = typeof student.studentIdText === 'string' ? student.studentIdText : '';
       const digits = rawId.replace(/\D/g, '');
-      if (digits.length < 2) return null;
-      const classDigit = digits.charAt(1);
-      return classDigit ? Number(classDigit) : null;
+      if (digits.length < 3) return null; // 번호만 있으면 반을 알 수 없다.
+      // 끝 두 자리는 번호, 맨 앞 한 자리는 학년이다. 예: 1203 → 2반, 10203 → 2반, 203(학년 생략) → 2반
+      if (digits.length === 3) return Number(digits.charAt(0));
+      if (digits.length === 5) return Number(digits.slice(1, 3));
+      return Number(digits.charAt(1));
     }
 
     function calculateClassSubjectAverages(students) {
@@ -1291,9 +1248,7 @@
         row.appendChild(nameCell);
 
         const idCell = document.createElement('td');
-        idCell.textContent = Number.isFinite(student.studentId)
-          ? String(student.studentId)
-          : '-';
+        idCell.textContent = student.studentIdText || '-';
         row.appendChild(idCell);
 
         const sumCell = document.createElement('td');

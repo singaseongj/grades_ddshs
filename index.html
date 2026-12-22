@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>학생별 성적 추이 분석 시스템 for DDSHS v2.2</title>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <title>학생별 성적 추이 분석 시스템 for DDSHS v3</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <!-- SheetJS (XLSX) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
 </head>
 <body>
   <div class="container">
@@ -16,7 +16,7 @@
         <span aria-hidden="true">🏠</span>
         <span class="visually-hidden">홈으로 이동</span>
       </a>
-      <h1>학생별 성적 추이 분석 시스템 for DDSHS v2.2</h1>
+      <h1>학생별 성적 추이 분석 시스템 for DDSHS v3</h1>
     </header>
 
     <div class="search-section">
@@ -37,8 +37,8 @@
         <a href="data/all_students.html" class="template-link">전체학생 분석</a>
         <a href="data/midterm_final.html" class="template-link">1학기 중간고사 학기말 성적비교</a>
       </div>
-      <div class="hint">먼저 .xlsx 파일을 업로드하세요. (초기화 버튼으로 언제든 데이터를 삭제할 수 있습니다)</div>
-      <div class="hint privacy-note">업로드된 엑셀은 브라우저 메모리에서만 처리되며 다른 사용자의 데이터와 공유되지 않습니다. 초기화 버튼을 클릭하면 즉시 삭제됩니다.</div>
+      <div class="hint" id="dataStatus">먼저 .xlsx 파일을 업로드하세요. (초기화 버튼으로 언제든 데이터를 삭제할 수 있습니다)</div>
+      <div class="hint privacy-note">업로드된 엑셀은 서버로 전송되지 않고 이 브라우저에만 저장됩니다. 창을 닫아도 남아 있으니, 공용 PC에서는 사용 후 초기화 버튼을 눌러 삭제해 주세요.</div>
 
       <div class="error-message" id="errorMessage"></div>
       <div class="student-info" id="studentInfo">
@@ -51,6 +51,7 @@
             <span class="info-label">학번:</span>
             <span id="displayNumber"></span>
           </div>
+          <button type="button" class="print-button" onclick="window.print()">인쇄</button>
         </div>
       </div>
     </div>
@@ -77,7 +78,7 @@
       </div>
       <div class="chart-container">
         <div class="chart-title">과학 성적 추이(등수는 등급 기준입니다.)</div><canvas id="scienceChart"></canvas>
-        <p class="chart-caption">* 통합과학1, 통합과학2, 역학과 에너지, 화학, 생명과학, 지구과학</p>
+        <p class="chart-caption">* 통합과학1, 통합과학2, 역학과 에너지, 화학, 생명과학, 지구과학, 정보과학</p>
       </div>
       <div class="chart-container">
         <div class="chart-title">수과학 성적 추이(등수는 등급 기준입니다.)</div><canvas id="stemChart"></canvas>
@@ -94,46 +95,8 @@
     </footer>
   </div>
 
+  <script src="common.js?v=3"></script>
   <script>
-    const TERM_SUBJECTS = {
-      semester1: ['공통수학1','공통수학2','통합과학1','통합과학2','융합탐구','정보과학','공통국어1','공통영어1','통합사회1'],
-      semester2: ['대수','미적분','역학과 에너지','화학','생명과학','지구과학','공통국어2','공통영어2','통합사회2']
-    };
-    const SUBJECT_DISPLAY_NAMES = {
-      '공통국어1': '공통국어 (1학기)',
-      '공통국어2': '공통국어 (2학기)',
-      '공통영어1': '공통영어 (1학기)',
-      '공통영어2': '공통영어 (2학기)',
-      '통합사회1': '통합사회 (1학기)',
-      '통합사회2': '통합사회 (2학기)',
-      '공통수학1': '공통수학1 (1학기)',
-      '공통수학2': '공통수학2 (1학기)',
-      '통합과학1': '통합과학1 (1학기)',
-      '통합과학2': '통합과학2 (1학기)',
-      '융합탐구': '융합탐구',
-      '대수': '대수 (2학기)',
-      '미적분': '미적분 (2학기)',
-      '역학과 에너지': '역학과 에너지 (2학기)',
-      '화학': '화학 (2학기)',
-      '생명과학': '생명과학 (2학기)',
-      '지구과학': '지구과학 (2학기)',
-      '정보과학': '정보과학 (1학기)'
-    };
-    const SUBJECTS = [
-      '공통수학1','공통수학2','통합과학1','통합과학2','융합탐구','정보과학','공통국어1','공통영어1','통합사회1',
-      '대수','미적분','역학과 에너지','화학','생명과학','지구과학','공통국어2','공통영어2','통합사회2'
-    ];
-    const SUBJECTS_WITHOUT_GRADES = new Set(['융합탐구']);
-    const DEFAULT_SUBJECT_WEIGHTS = [
-      3, 3, 4, 4, 3, 2, 3, 3, 3,
-      3, 3, 3, 3, 3, 3, 3, 3, 3
-    ];
-    const GRADE_CONFIG = [10, 24, 32, 24, 10];
-    const STORAGE_KEY = 'grades:studentDataset';
-    const EXAM_STEPS = [
-      { key: 'semester1', label: '1학기', prefix: 'S1_' },
-      { key: 'semester2', label: '2학기', prefix: 'S2_' }
-    ];
     const SUBJECT_COUNT = SUBJECTS.length;
     const COLUMN_KEY_ALIASES = {
       'S1_정보과학': ['S2_정보과학'],
@@ -159,23 +122,15 @@
       acc[step.key] = mapping;
       return acc;
     }, {});
-    const OVERALL_CHART_SUBJECTS = {
-      semester1: ['공통수학1','공통수학2','통합과학1','통합과학2','융합탐구','정보과학','공통국어1','공통영어1','통합사회1'],
-      semester2: ['대수','미적분','역학과 에너지','화학','생명과학','지구과학','공통국어2','공통영어2','통합사회2']
-    };
-    const OVERALL_CHART_SUBJECT_LIST = Array.from(new Set([
-      ...OVERALL_CHART_SUBJECTS.semester1,
-      ...OVERALL_CHART_SUBJECTS.semester2
-    ]));
     const CHART_GROUPS = [
-      { id: 'overallChart', title: '전체 성적 추이', subjects: OVERALL_CHART_SUBJECT_LIST, perExamSubjects: OVERALL_CHART_SUBJECTS, useWeightedGrades: true },
+      { id: 'overallChart', title: '전체 성적 추이', subjects: SUBJECTS, useWeightedGrades: true },
       { id: 'koreanChart', title: '공통국어 성적 추이', subjects: ['공통국어1','공통국어2'] },
       { id: 'mathChart', title: '수학 성적 추이', subjects: ['공통수학1','공통수학2','대수','미적분'] },
       { id: 'englishChart', title: '공통영어 성적 추이', subjects: ['공통영어1','공통영어2'] },
       { id: 'socialChart', title: '통합사회 성적 추이', subjects: ['통합사회1','통합사회2'] },
       { id: 'fusionChart', title: '융합탐구 성적 비교', subjects: ['융합탐구'], mode: 'fusion' },
       { id: 'scienceChart', title: '과학 (통합과학1, 통합과학2, 역학과 에너지, 화학, 생명과학, 지구과학, 정보과학) 성적 추이', subjects: ['통합과학1','통합과학2','역학과 에너지','화학','생명과학','지구과학','정보과학'], useWeightedGrades: true },
-      { id: 'stemChart', title: '수과학 성적 추이', subjects: ['공통수학1','공통수학2','대수','미적분','통합과학1','통합과학2','역학과 에너지','화학','생명과학','지구과학','정보과학'], useWeightedGrades: true }
+      { id: 'stemChart', title: '수과학 성적 추이', subjects: SCIENCE_MATH_SUBJECTS, useWeightedGrades: true }
     ];
 
     function createEmptyTermSubjectAvailability() {
@@ -288,6 +243,14 @@
 
       const fileInput = document.getElementById('xlsxInput');
       fileInput.value = '';
+      updateDataStatus();
+    }
+
+    function updateDataStatus() {
+      const guide = dataLoaded
+        ? `학생 ${Object.keys(studentData).length}명의 데이터를 불러왔습니다. 이름이나 학번으로 검색하세요.`
+        : '먼저 .xlsx 파일을 업로드하세요.';
+      document.getElementById('dataStatus').textContent = `${guide} (초기화 버튼으로 언제든 데이터를 삭제할 수 있습니다)`;
     }
 
     function resetApp() {
@@ -298,6 +261,7 @@
       studentData = {};
       gradeRankings = createEmptyRankings();
       examTotalRankings = createEmptyExamRankings();
+      cumulativeStats = null;
       resetSubjectAvailability();
       dataLoaded = false;
       clearStoredDataset();
@@ -311,6 +275,7 @@
     let charts = {};
     let gradeRankings = createEmptyRankings();
     let examTotalRankings = createEmptyExamRankings();
+    let cumulativeStats = null;
 
     function createEmptyRankings() {
       const result = {};
@@ -361,15 +326,40 @@
       return slices;
     }
 
+    // 점수가 높은 순으로 등수(동점은 같은 등수)와 등급을 매긴다.
+    function rankScores(entries, skipGrade) {
+      const rankingMap = new Map();
+      const ordered = [...entries].sort((a, b) => b.score - a.score);
+      const gradeSlices = computeGradeSlices(ordered.length);
+      let previousScore = null;
+      let previousRank = 0;
+      let previousGrade = null;
+
+      ordered.forEach((entry, index) => {
+        const isTie = previousScore !== null && Math.abs(previousScore - entry.score) < 1e-6;
+        const rank = isTie ? previousRank : index + 1;
+        const slice = gradeSlices.find(range => rank >= range.startRank && rank <= range.endRank) || gradeSlices[gradeSlices.length - 1];
+        const gradeValue = slice ? slice.grade : null;
+        const finalGrade = isTie && previousGrade !== null ? previousGrade : gradeValue;
+        rankingMap.set(entry.name, { rank, grade: skipGrade ? null : finalGrade });
+        if (!isTie) {
+          previousScore = entry.score;
+          previousRank = rank;
+          previousGrade = finalGrade;
+        }
+      });
+
+      return rankingMap;
+    }
+
     function recalculateGradeRankings() {
       gradeRankings = createEmptyRankings();
       examTotalRankings = createEmptyExamRankings();
+      cumulativeStats = computeCumulativeStats();
 
       EXAM_STEPS.forEach(({ key }) => {
         SUBJECTS.forEach((subjectName, subjectIndex) => {
           if (!isSubjectAvailableForTerm(key, subjectIndex)) return;
-          const skipGrade = SUBJECTS_WITHOUT_GRADES.has(subjectName);
-          const rankingMap = gradeRankings[key][subjectIndex];
           const entries = [];
 
           Object.entries(studentData).forEach(([name, info]) => {
@@ -380,31 +370,11 @@
             entries.push({ name, score });
           });
 
-          if (!entries.length) return;
-
-          entries.sort((a, b) => b.score - a.score);
-          const gradeSlices = computeGradeSlices(entries.length);
-          let previousScore = null;
-          let previousRank = 0;
-          let previousGrade = null;
-
-          entries.forEach((entry, index) => {
-            const isTie = previousScore !== null && Math.abs(previousScore - entry.score) < 1e-6;
-            const rank = isTie ? previousRank : index + 1;
-            const slice = gradeSlices.find(range => rank >= range.startRank && rank <= range.endRank) || gradeSlices[gradeSlices.length - 1];
-            const gradeValue = slice ? slice.grade : null;
-            const finalGrade = isTie && previousGrade !== null ? previousGrade : gradeValue;
-            rankingMap.set(entry.name, { rank, grade: skipGrade ? null : finalGrade });
-            if (!isTie) {
-              previousScore = entry.score;
-              previousRank = rank;
-              previousGrade = finalGrade;
-            }
-          });
+          gradeRankings[key][subjectIndex] = rankScores(entries, SUBJECTS_WITHOUT_GRADES.has(subjectName));
         });
 
         const totals = [];
-        const allowedSubjects = new Set(OVERALL_CHART_SUBJECTS[key] || TERM_SUBJECTS[key] || []);
+        const allowedSubjects = new Set(TERM_SUBJECTS[key] || []);
         Object.entries(studentData).forEach(([name, info]) => {
           const termScores = info?.[key];
           if (!Array.isArray(termScores)) return;
@@ -445,6 +415,60 @@
       });
     }
 
+    // === 종합성적: 1학기와 2학기(또는 입력된 최근 시험까지)를 합친 성적 ===
+    // '전체학생 분석' 페이지와 같은 기준(가중치, 제외 명단)으로 계산한다.
+    function computeCumulativeStats() {
+      const participants = Object.entries(studentData)
+        .filter(([key, info]) => !EXCLUDED_STUDENT_NAMES.has(normalizeStudentName(key, info)));
+
+      const getScore = (info, subjectIndex) => {
+        const term = EXAM_STEPS.find(({ key }) => hasValidScoreForSubject(info, key, subjectIndex));
+        return term ? info[term.key][subjectIndex] : null;
+      };
+      const subjectRankings = SUBJECTS.map((subjectName, subjectIndex) => {
+        const entries = participants
+          .map(([name, info]) => ({ name, score: getScore(info, subjectIndex) }))
+          .filter(entry => Number.isFinite(entry.score));
+        return rankScores(entries, SUBJECTS_WITHOUT_GRADES.has(subjectName));
+      });
+
+      const getWeightedTotal = info => {
+        const scored = SUBJECTS.map((_, index) => index).filter(index => Number.isFinite(getScore(info, index)));
+        return scored.length ? scored.reduce((sum, index) => sum + getScore(info, index) * getSubjectWeight(index), 0) : null;
+      };
+      const getAverageGrade = (name, subjects) => {
+        let weightedSum = 0;
+        let totalWeight = 0;
+        subjects.forEach(subjectName => {
+          const subjectIndex = SUBJECTS.indexOf(subjectName);
+          const grade = subjectRankings[subjectIndex]?.get(name)?.grade;
+          if (!Number.isFinite(grade)) return;
+          const weight = getSubjectWeight(subjectIndex);
+          weightedSum += grade * weight;
+          totalWeight += weight;
+        });
+        return totalWeight > 0 ? weightedSum / totalWeight : null;
+      };
+      // rankScores는 높은 값이 1등이므로, 낮을수록 좋은 등급평균은 부호를 바꿔 넘긴다.
+      const buildStanding = (getValue, higherIsBetter) => {
+        const entries = participants
+          .map(([name, info]) => ({ name, value: getValue(name, info) }))
+          .filter(entry => Number.isFinite(entry.value));
+        const ranks = rankScores(entries.map(({ name, value }) => ({ name, score: higherIsBetter ? value : -value })), true);
+        return new Map(entries.map(({ name, value }) => [name, { value, rank: ranks.get(name).rank }]));
+      };
+
+      return {
+        studentCount: participants.length,
+        termLabels: EXAM_STEPS
+          .filter(({ key }) => SUBJECTS.some((_, index) => isSubjectAvailableForTerm(key, index)))
+          .map(({ label }) => label),
+        total: buildStanding((_, info) => getWeightedTotal(info), true),
+        overallGrade: buildStanding(name => getAverageGrade(name, SUBJECTS), false),
+        scienceMathGrade: buildStanding(name => getAverageGrade(name, SCIENCE_MATH_SUBJECTS), false)
+      };
+    }
+
     function hasValidScoreForSubject(student, examKey, subjectIndex) {
       const term = student?.[examKey];
       if (!Array.isArray(term) || term.length <= subjectIndex) return false;
@@ -464,12 +488,11 @@
       return examRanking.get(name) ?? null;
     }
 
-    function buildExamGroupStats(subjects, perExamSubjects = null, options = {}) {
+    function buildExamGroupStats(subjects, options = {}) {
       const { useWeightedGrades = false } = options;
       const statsByExam = {};
       EXAM_STEPS.forEach(({ key }) => {
-        const allowedList = perExamSubjects?.[key] || TERM_SUBJECTS[key] || [];
-        const allowedSubjects = new Set(allowedList);
+        const allowedSubjects = new Set(TERM_SUBJECTS[key] || []);
         const entries = [];
 
         Object.entries(studentData).forEach(([studentName]) => {
@@ -590,11 +613,17 @@
           const rows = XLSX.utils.sheet_to_json(ws, { defval: '' });
 
           const newData = {};
+          const duplicateNumbers = new Set();
           rows.forEach((row, index) => {
             const name = String(row['이름'] ?? '').trim();
             if (!name) return;
             const number = extractStudentId(row);
-            const uniqueKey = number || `${name}__${index}`;
+            let uniqueKey = number || `${name}__${index}`;
+            // 학번이 같은 다른 학생이 앞 학생을 덮어쓰지 않도록 따로 저장한다.
+            if (newData[uniqueKey] && newData[uniqueKey].name !== name) {
+              duplicateNumbers.add(number);
+              uniqueKey = `${number}__${name}`;
+            }
 
             const buildTermScores = termKey => {
               const mapping = TERM_SUBJECT_COLUMNS[termKey] || {};
@@ -607,7 +636,7 @@
                     : [];
                 if (!columnKeys.length) return null;
                 for (const columnKey of columnKeys) {
-                  const numeric = toNum(row[columnKey]);
+                  const numeric = toFiniteNumber(row[columnKey]);
                   if (Number.isFinite(numeric)) {
                     return numeric;
                   }
@@ -623,6 +652,7 @@
             newData[uniqueKey] = {
               name,
               number: number || '',
+              layoutVersion: DATASET_LAYOUT_VERSION,
               semester1: hasValid(s1) ? s1 : Array(SUBJECTS.length).fill(null),
               semester2: hasValid(s2) ? s2 : Array(SUBJECTS.length).fill(null)
             };
@@ -640,7 +670,10 @@
           persistStudentDataset(studentData);
           recalculateGradeRankings();
           enableUIAfterLoad();
-          alert('엑셀 데이터가 성공적으로 업로드되었습니다.');
+          const duplicateNotice = duplicateNumbers.size
+            ? `\n\n학번이 같은 학생이 있어 각각 따로 불러왔습니다. 학번을 확인해 주세요: ${[...duplicateNumbers].join(', ')}`
+            : '';
+          alert(`엑셀 데이터가 성공적으로 업로드되었습니다.${duplicateNotice}`);
 
           // 현재 표시 중인 학생이 있으면 새 데이터 기준으로 갱신
           const current = document.getElementById('studentName').value.trim();
@@ -666,6 +699,7 @@
 
       // 힌트 변경
       document.getElementById('studentName').placeholder = '이름 또는 학번을 입력하세요';
+      updateDataStatus();
     }
 
     function loadStoredDataset() {
@@ -699,59 +733,6 @@
       }
     }
 
-    function toNum(value) {
-      if (value === null || value === undefined) return null;
-      if (typeof value === 'number') {
-        return Number.isFinite(value) ? value : null;
-      }
-      if (typeof value === 'string') {
-        const trimmed = value.trim();
-        if (trimmed === '') return null;
-        const numeric = Number(trimmed);
-        return Number.isFinite(numeric) ? numeric : null;
-      }
-      const numeric = Number(value);
-      return Number.isFinite(numeric) ? numeric : null;
-    }
-
-    function normalizeLegacyTermLayout(termScores, termKey) {
-      if (!Array.isArray(termScores)) return termScores;
-      if (termKey !== 'semester1') return termScores;
-      const normalized = SUBJECTS.map((_, index) => {
-        const numeric = toNum(termScores[index]);
-        return Number.isFinite(numeric) ? numeric : null;
-      });
-      const hasLegacyShift =
-        Number.isFinite(normalized[5]) &&
-        Number.isFinite(normalized[6]) &&
-        Number.isFinite(normalized[7]) &&
-        !Number.isFinite(normalized[8]);
-      if (!hasLegacyShift) return normalized;
-      const shifted = Array(SUBJECTS.length).fill(null);
-      for (let i = 0; i <= 4; i += 1) shifted[i] = normalized[i];
-      shifted[5] = null; // 정보과학(구버전 파일에는 없음)
-      shifted[6] = normalized[5];
-      shifted[7] = normalized[6];
-      shifted[8] = normalized[7];
-      for (let i = 9; i < SUBJECTS.length; i += 1) shifted[i] = normalized[i];
-      return shifted;
-    }
-
-    function normalizeDatasetLayout(dataset) {
-      if (!dataset || typeof dataset !== 'object') return dataset;
-      const normalizedDataset = {};
-      Object.entries(dataset).forEach(([key, info]) => {
-        const semester1 = normalizeLegacyTermLayout(info?.semester1, 'semester1');
-        const semester2 = normalizeLegacyTermLayout(info?.semester2, 'semester2');
-        normalizedDataset[key] = {
-          ...info,
-          semester1: Array.isArray(semester1) ? semester1 : Array(SUBJECTS.length).fill(null),
-          semester2: Array.isArray(semester2) ? semester2 : Array(SUBJECTS.length).fill(null)
-        };
-      });
-      return normalizedDataset;
-    }
-
     const storedDataset = normalizeDatasetLayout(loadStoredDataset());
     if (storedDataset && Object.keys(storedDataset).length > 0) {
       updateSubjectAvailabilityFromDataset(storedDataset);
@@ -775,6 +756,10 @@
         .filter(item => item.name === trimmed || item.number === trimmed);
     }
 
+    function hasSameName(matches) {
+      return matches.every(({ name }) => name === matches[0].name);
+    }
+
     function showStudentSelect(matches, selectedKey = '') {
       const select = document.getElementById('studentSelect');
       if (!select) return;
@@ -786,7 +771,7 @@
       }
       const placeholder = document.createElement('option');
       placeholder.value = '';
-      placeholder.textContent = '동명이인 선택: 학번을 선택하세요';
+      placeholder.textContent = hasSameName(matches) ? '동명이인 선택: 학번을 선택하세요' : '학번 중복: 학생을 선택하세요';
       select.appendChild(placeholder);
       matches.forEach(({ key, name, number }) => {
         const option = document.createElement('option');
@@ -824,18 +809,20 @@
         return;
       }
 
-      const selectedKey = document.getElementById('studentSelect')?.value || '';
+      const previousKey = document.getElementById('studentSelect')?.value || '';
+      const selectedKey = matches.some(item => item.key === previousKey) ? previousKey : '';
       showStudentSelect(matches, selectedKey);
       let target = matches[0];
       if (matches.length > 1) {
         if (!selectedKey) {
-          errorMsg.textContent = `동명이인입니다. 학번을 선택해주세요.`;
+          errorMsg.textContent = hasSameName(matches)
+            ? '동명이인입니다. 학번을 선택해주세요.'
+            : '학번이 같은 학생이 여러 명입니다. 학생을 선택해주세요.';
           errorMsg.style.display = 'block';
           studentInfo.classList.remove('active'); chartsSection.style.display = 'none'; dataTable.style.display = 'none';
           return;
         }
-        target = matches.find(item => item.key === selectedKey) || null;
-        if (!target) return;
+        target = matches.find(item => item.key === selectedKey);
       }
 
       const student = target.info;
@@ -846,6 +833,10 @@
       createCharts(target.key, student);
       const hasRows = updateTable(target.key, student);
       dataTable.style.display = hasRows ? 'block' : 'none';
+      if (!hasRows) {
+        errorMsg.textContent = `'${displayName}' 학생은 입력된 성적이 없습니다.`;
+        errorMsg.style.display = 'block';
+      }
     }
 
     const alwaysVisibleDetailPlugin = {
@@ -872,11 +863,16 @@
             const text = formatter({ chart, datasetIndex, dataIndex, parsed: { y: value } });
             if (!text) return;
 
-            const lines = Array.isArray(text) ? text : [text];
             const paddingX = 6;
             const paddingY = 4;
             const lineHeight = 16;
-            const width = Math.max(...lines.map(line => ctx.measureText(String(line)).width)) + paddingX * 2;
+            const measureWidth = items => Math.max(...items.map(line => ctx.measureText(String(line)).width)) + paddingX * 2;
+            let lines = Array.isArray(text) ? text : [text];
+            // 휴대폰처럼 그래프가 좁으면 옆 라벨과 겹치므로 여러 줄로 나눈다.
+            if (measureWidth(lines) > chartArea.width / meta.data.length) {
+              lines = lines.flatMap(line => String(line).split(' / '));
+            }
+            const width = measureWidth(lines);
             const height = lines.length * lineHeight + paddingY * 2;
             const position = element.tooltipPosition();
             let x = position.x - width / 2;
@@ -890,7 +886,9 @@
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
             ctx.lineWidth = 1;
             ctx.beginPath();
-            ctx.roundRect(x, y, width, height, 6);
+            // 구형 브라우저에는 roundRect가 없다.
+            if (typeof ctx.roundRect === 'function') ctx.roundRect(x, y, width, height, 6);
+            else ctx.rect(x, y, width, height);
             ctx.fill();
             ctx.stroke();
 
@@ -906,9 +904,21 @@
     };
 
     Chart.register(alwaysVisibleDetailPlugin);
+    // 인쇄할 때 글자가 흐려지지 않도록 그래프를 2배 이상의 해상도로 그린다.
+    Chart.defaults.devicePixelRatio = () => Math.max(window.devicePixelRatio || 1, 2);
+
+    // 그래프가 그려지는 도중에 인쇄하면 덜 그려진 채 나오므로, 인쇄 직전에 완성된 상태로 만든다.
+    window.addEventListener('beforeprint', () => {
+      Object.values(charts).forEach(chart => {
+        if (!chart) return;
+        chart.stop();
+        chart.update('none');
+      });
+    });
 
     function createCharts(name, student) {
       let visibleCount = 0;
+      const aspectRatio = window.matchMedia('(max-width: 640px)').matches ? 1.4 : 2; // 좁은 화면에서는 그래프를 더 높게
       CHART_GROUPS.forEach((group, groupIndex) => {
         const { id, title, subjects, mode } = group;
         if (charts[id]) {
@@ -988,6 +998,7 @@
             options: {
               responsive: true,
               maintainAspectRatio: true,
+              aspectRatio,
               plugins: {
                 legend: { display: false },
                 tooltip: {
@@ -1030,7 +1041,6 @@
         const rankingByExam = {};
         const statsByExam = buildExamGroupStats(
           relevantSubjects.map(item => item.name),
-          group.perExamSubjects,
           { useWeightedGrades: group.useWeightedGrades }
         );
 
@@ -1042,7 +1052,7 @@
           labels.push(label);
           data.push(selfStats.average);
           examKeyOrder.push(key);
-          const termSubjects = new Set((group.perExamSubjects && group.perExamSubjects[key]) || TERM_SUBJECTS[key] || []);
+          const termSubjects = new Set(TERM_SUBJECTS[key] || []);
           const relevantTermSubjects = relevantSubjects.filter(({ name: subjectName }) => termSubjects.has(subjectName));
           let subjectRank = null;
           if (relevantTermSubjects.length === 1) {
@@ -1086,12 +1096,14 @@
               tension: 0.1,
               pointRadius: 5,
               pointHoverRadius: 7,
+              clip: 10, // 1등급·5등급 점이 그래프 경계에서 잘리지 않도록
               spanGaps: true
             }]
           },
           options: {
             responsive: true,
             maintainAspectRatio: true,
+            aspectRatio,
             plugins: {
               legend: { display: false },
               tooltip: {
@@ -1219,11 +1231,51 @@
         });
 
         if (termHasData) {
-          wrapper.appendChild(table);
+          const scrollArea = document.createElement('div');
+          scrollArea.className = 'table-scroll';
+          scrollArea.appendChild(table);
+          wrapper.appendChild(scrollArea);
         }
       }
 
+      if (hasData) appendCumulativeTable(wrapper, name, student);
       return hasData;
+    }
+
+    function appendCumulativeTable(wrapper, name, student) {
+      const { studentCount, termLabels, total, overallGrade, scienceMathGrade } = cumulativeStats;
+      const formatRank = standing => (standing ? `${standing.rank}등` : '-');
+      const formatGrade = standing => (standing ? `${standing.value.toFixed(2)}등급` : '-');
+      const columns = [
+        ['전체 등수', '(가중치 합계 기준)', formatRank(total.get(name))],
+        ['등급평균 (전체과목)', '*가중치 적용', formatGrade(overallGrade.get(name))],
+        ['등급평균 (전체과목)', '*가중치 적용 등수', formatRank(overallGrade.get(name))],
+        ['등급평균 (수과학)', '*가중치 적용', formatGrade(scienceMathGrade.get(name))],
+        ['등급평균 (수과학)', '*가중치 적용 등수', formatRank(scienceMathGrade.get(name))]
+      ];
+
+      const table = document.createElement('table');
+      table.className = 'cumulative-table';
+      table.createCaption().textContent = `종합성적 (${termLabels.join(' + ')})`;
+      const headerRow = table.createTHead().insertRow();
+      const row = table.createTBody().insertRow();
+      columns.forEach(([title, basis, value]) => {
+        const th = document.createElement('th');
+        th.scope = 'col';
+        const basisText = document.createElement('span');
+        basisText.textContent = basis;
+        th.append(`${title} `, basisText);
+        headerRow.appendChild(th);
+        row.insertCell().textContent = value;
+      });
+      wrapper.appendChild(table);
+
+      const note = document.createElement('p');
+      note.className = 'table-note';
+      note.textContent = EXCLUDED_STUDENT_NAMES.has(normalizeStudentName(name, student))
+        ? "※ '전체학생 분석'의 제외 명단에 있는 학생이라 종합성적을 계산하지 않습니다."
+        : `※ ${termLabels.join('와 ')} 성적을 ${termLabels.length > 1 ? '합친' : '기준으로 한'} 결과입니다. 등수는 '전체학생 분석'과 같은 기준(${studentCount}명)으로 계산합니다.`;
+      wrapper.appendChild(note);
     }
 
     function getSubjectDetail(name, student, subjectIndex) {
