@@ -225,15 +225,9 @@
       const select = document.getElementById('studentSelect');
       if (select) { select.innerHTML = ''; select.style.display = 'none'; select.disabled = true; }
 
-      const info = document.getElementById('studentInfo');
-      info.classList.remove('active');
+      hideStudent();
       document.getElementById('displayName').textContent = '';
       document.getElementById('displayNumber').textContent = '';
-
-      const chartsSection = document.getElementById('chartsSection');
-      chartsSection.style.display = 'none';
-      const dataTable = document.getElementById('dataTable');
-      dataTable.style.display = 'none';
       const scoresTables = document.getElementById('scoresTables');
       if (scoresTables) scoresTables.innerHTML = '';
 
@@ -274,6 +268,7 @@
 
     // 시작은 빈 데이터 / 미로드 상태
     let studentData = {};
+    let shownStudent = null; // 지금 화면에 보이는 학생 { key, name, info }
     let adjustedWeights = loadAdjustedWeights();
     let dataLoaded = false;
     let charts = {};
@@ -308,7 +303,7 @@
       adjustedWeights = latestWeights;
       if (!dataLoaded) return;
       recalculateGradeRankings();
-      if (document.getElementById('studentInfo').classList.contains('active')) searchStudent();
+      if (shownStudent) showStudent(shownStudent);
     }
     onWeightsChangedElsewhere(refreshAdjustedWeights);
 
@@ -690,9 +685,10 @@
             : '';
           alert(`엑셀 데이터가 성공적으로 업로드되었습니다.${duplicateNotice}`);
 
-          // 현재 표시 중인 학생이 있으면 새 데이터 기준으로 갱신
+          // 검색창에 적힌 학생을 새 데이터로 다시 보여주고, 비어 있으면 이전 데이터의 화면을 지운다.
           const current = document.getElementById('studentName').value.trim();
           if (current) searchStudent();
+          else hideStudent();
 
           evt.target.value = '';
         } catch (err) {
@@ -803,14 +799,31 @@
       select.style.display = '';
     }
 
+    function hideStudent() {
+      shownStudent = null;
+      document.getElementById('studentInfo').classList.remove('active');
+      document.getElementById('chartsSection').style.display = 'none';
+      document.getElementById('dataTable').style.display = 'none';
+    }
+
+    // 학생의 그래프와 표를 그리고, 표시할 성적이 있는지 돌려준다.
+    function showStudent(target) {
+      shownStudent = target;
+      const { key, name, info } = target;
+      document.getElementById('displayName').textContent = name;
+      document.getElementById('displayNumber').textContent = info.number ?? '';
+      document.getElementById('studentInfo').classList.add('active');
+      createCharts(key, info);
+      const hasRows = updateTable(key, info);
+      document.getElementById('dataTable').style.display = hasRows ? 'block' : 'none';
+      return hasRows;
+    }
+
     function searchStudent() {
       if (!dataLoaded) { alert('먼저 데이터를 업로드하세요.'); return; }
 
       const searchName = document.getElementById('studentName').value.trim();
       const errorMsg = document.getElementById('errorMessage');
-      const studentInfo = document.getElementById('studentInfo');
-      const chartsSection = document.getElementById('chartsSection');
-      const dataTable = document.getElementById('dataTable');
 
       errorMsg.style.display = 'none'; errorMsg.textContent = '';
       if (!searchName) { errorMsg.textContent = '학생 이름 또는 학번을 입력해주세요.'; errorMsg.style.display = 'block'; return; }
@@ -820,7 +833,7 @@
         showStudentSelect([]);
         errorMsg.textContent = `'${searchName}' 학생을 찾을 수 없습니다. 정확한 이름/학번을 입력해주세요.`;
         errorMsg.style.display = 'block';
-        studentInfo.classList.remove('active'); chartsSection.style.display = 'none'; dataTable.style.display = 'none';
+        hideStudent();
         return;
       }
 
@@ -834,22 +847,14 @@
             ? '동명이인입니다. 학번을 선택해주세요.'
             : '학번이 같은 학생이 여러 명입니다. 학생을 선택해주세요.';
           errorMsg.style.display = 'block';
-          studentInfo.classList.remove('active'); chartsSection.style.display = 'none'; dataTable.style.display = 'none';
+          hideStudent();
           return;
         }
         target = matches.find(item => item.key === selectedKey);
       }
 
-      const student = target.info;
-      const displayName = target.name;
-      document.getElementById('displayName').textContent = displayName;
-      document.getElementById('displayNumber').textContent = student.number ?? '';
-      studentInfo.classList.add('active');
-      createCharts(target.key, student);
-      const hasRows = updateTable(target.key, student);
-      dataTable.style.display = hasRows ? 'block' : 'none';
-      if (!hasRows) {
-        errorMsg.textContent = `'${displayName}' 학생은 입력된 성적이 없습니다.`;
+      if (!showStudent(target)) {
+        errorMsg.textContent = `'${target.name}' 학생은 입력된 성적이 없습니다.`;
         errorMsg.style.display = 'block';
       }
     }
